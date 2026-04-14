@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Video Generator</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .control-panel {
+            background-color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+            width: max(60%, 500px);
+            text-align: center;
+            animation: fadeIn 1s ease-in-out;
+            display: inline;
+            white-space: nowrap;
+        }
+
+        .controls-wrapper {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            align-items: center;
+            justify-items: start;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+        }
+
+        .label-wrap {
+            display: block;
+        }
+
+        label {
+            display: inline-block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        input[type="text"] {
+            display: inline-block;
+            width: calc(100% - 20px);
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            font-size: 16px;
+        }
+
+        #index {
+            width: 40px;
+        }
+
+        .checkbox-label {
+            cursor: pointer;
+            display: inline-block;
+        }
+
+        input[type="checkbox"] {
+            height: 30px;
+            margin-bottom: 10px;
+            vertical-align: middle;
+        }
+
+        button {
+            background-color: #45a049;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.1s ease;
+        }
+
+        button:hover {
+            background-color: #357ab8;
+        }
+
+        @keyframes fadeIn {
+            0% {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        #out-url-container {
+            margin-top: 15px;
+            display: none;
+        }
+
+        #out-url {
+            width: calc(100% - 200px);
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            font-size: 16px;
+            background-color: #f9f9f9;
+        }
+
+        .errorMessage {
+            margin-top: 20px;
+            font-size: 14px;
+            color: #ff0000;
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="control-panel">
+        <h2>Video Generator</h2>
+        <form id="customForm" class="controls-wrapper">
+
+            <label for="url">Video/Playlist URL</label>
+            <input type="text" id="url" name="url" placeholder="Enter URL" required />
+            <label for="showTitle" class="checkbox-label">Display video title</label>
+            <input type="checkbox" id="showTitle" name="showTitle" />
+            <label for="showProgress" class="checkbox-label">Display video progress</label>
+            <input type="checkbox" id="showProgress" name="showProgress" />
+            <label for="loop" class="checkbox-label">Loop playlist</label>
+            <input type="checkbox" id="loop" name="loop" checked />
+            <label for="shuffle" class="checkbox-label">Shuffle playlist on end</label>
+            <input type="checkbox" id="shuffle" name="shuffle" />
+            <!--<input type="text" inputmode="numeric" pattern="\d*" id="index" name="index"
+                placeholder="Index" />--><br />
+            <button type="submit" style="grid-column: span 2; justify-self: center;">Generate Embed URL</button>
+        </form>
+        <div id="out-url-container">
+            <label for="out-url">Player URL:</label>
+            <input type="text" value="" id="out-url" readonly />
+            <button type="button" onclick="copyURL()">Copy</button>
+        </div>
+
+        <div id="error-message" class="errorMessage" style="display: none;">Give a valid YouTube URL</div>
+    </div>
+
+    <script>
+        function checkVideo(url) {
+            var regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=|\?v=)([^#\&\?]*).*/;
+            var match = url.match(regExp);
+            if (match && match[2].length == 11) {
+                return match[2];
+            } else {
+                return null;
+            }
+        }
+
+        function checkPlaylist(url) {
+            var regExp = /^.*(youtu.be\/|list=)([^#\&\?]*).*/;
+            var match = url.match(regExp);
+            if (match && match[2]) {
+                return match[2];
+            }
+            return null;
+        }
+
+        document.getElementById('customForm').addEventListener('submit', function (event) {
+            event.preventDefault();
+
+            const url = document.getElementById('url').value;
+
+            let videoParam = checkPlaylist(url);
+            if (videoParam) {
+                videoParam = 'list=' + videoParam;
+                //const index = parseInt(document.getElementById('index').value) - 1;
+                //if (index) {
+                //    id += '&i=' + index;
+                //}
+            } else {
+                videoParam = checkVideo(url);
+                if (videoParam) {
+                    videoParam = 'video=' + videoParam;
+                }
+            }
+
+            if (videoParam) {
+                document.getElementById('out-url').value = location.protocol + '//' + location.host + location.pathname + 'player?' + videoParam +
+                    '&showTitle=' + document.getElementById('showTitle').checked +
+                    '&showProgress=' + document.getElementById('showProgress').checked +
+                    '&loop=' + document.getElementById('loop').checked +
+                    '&shuffle=' + document.getElementById('shuffle').checked;
+                document.getElementById('out-url-container').style.display = 'block';
+                document.getElementById('error-message').style.display = 'none';
+            } else {
+                document.getElementById('error-message').style.display = 'block';
+            }
+        });
+
+        function copyURL() {
+            var copyText = document.getElementById("out-url");
+
+            copyText.select();
+            copyText.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(copyText.value);
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@700&amp;family=Lato:wght@900&amp;display=swap"
+        rel="stylesheet">
+
+    <style>
+        html,
+        body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        #player {
+            width: 100%;
+            height: 100%;
+        }
+
+        .progress-container {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            background-color: #808080;
+            height: 10px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0;
+            background-color: rgb(206, 29, 29);
+            transition: width 0.1s ease;
+        }
+
+        .label-container {
+            display: none;
+            margin-top: 50px;
+            position: fixed;
+            top: 0px;
+            margin: 36px 50px;
+            max-width: 800px;
+        }
+
+        .title,
+        .rerun-label {
+            position: relative;
+            vertical-align: top;
+            width: fit-content;
+            font: 700 30px Roboto, Calibri, sans-serif;
+            line-height: 47px;
+            overflow: hidden;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 5px 10px;
+        }
+
+        .title {
+            color: white;
+            white-space: wrap;
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+        }
+
+        .rerun-label {
+            color: rgb(255, 34, 34);
+            white-space: nowrap;
+        }
+
+        button {
+            position: absolute;
+        }
+
+        #loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 1);
+            /* Light background with opacity */
+            backdrop-filter: blur(10px);
+            /* Adds the blur effect */
+            z-index: 9999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 500ms ease;
+        }
+
+        #loading-overlay .loading-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            /* Ensures image covers the entire overlay */
+            filter: blur(10px);
+            /* Applies blur effect to the image */
+            z-index: 1;
+            opacity: 1;
+            transition: opacity 500ms ease;
+        }
+
+        #loading-overlay .loading-image.fade-out {
+            opacity: 0;
+        }
+
+        /* Spinner style */
+        .spinner {
+            border: 6px solid #f3f3f3;
+            border-top: 6px solid #45a049;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            z-index: 2;
+        }
+
+        /* Keyframe for spinner animation */
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="loading-overlay">
+        <img class="loading-image" id="loading-thumbnail" />
+        <img class="loading-image fade-out" id="loading-thumbnail-next" />
+        <div class="spinner"></div>
+    </div>
+
+    <div id="player"></div>
+    <div class="progress-container" id="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <div class="label-container" id="label-container">
+        <span class="rerun-label" id="rerun-label">[Not Live]</span><!--
+        --><span class="title" id="title"></span>
+    </div>
+
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script>
+        /**
+         * Sample JavaScript code for youtube.playlistItems.list
+         * See instructions for running APIs Explorer code samples locally:
+         * https://developers.google.com/explorer-help/code-samples#javascript
+         */
+
+        function authenticate() {
+            return gapi.auth2.getAuthInstance()
+                //.signIn({ scope: "https://www.googleapis.com/auth/youtube.readonly" })
+                .then(function () { console.log("Sign-in successful"); },
+                    function (err) { console.error("Error signing in", err); });
+        }
+        function loadClient() {
+            gapi.client.setApiKey("AIzaSyAsBXEsXn3xDCuzu7g4zrikYj9XoMmUPiQ");
+            return gapi.client.load("https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest")
+                .then(function () { console.log("GAPI client loaded for API"); },
+                    function (err) { console.error("Error loading GAPI client for API", err); });
+        }
+
+        // Make sure the client is loaded and sign-in is complete before calling this method.
+        function getVideos(playlist, pageToken) {
+            return gapi.client.youtube.playlistItems.list({
+                "part": [
+                    "snippet"
+                ],
+                "maxResults": 50,
+                "playlistId": playlist,
+                pageToken
+            })
+                .then(function (response) {
+                    // Handle the results here (response.result has the parsed body).
+                    return response;
+                },
+                    function (err) { console.error("Execute error", err); });
+        }
+
+        function getPlaylistInfo(playlist) {
+            return gapi.client.youtube.playlists.list({
+                "part": [
+                    "id,snippet"
+                ],
+                "id": [
+                    playlist
+                ]
+            }).then(function (response) {
+                // Handle the results here (response.result has the parsed body).
+                return response?.result?.items?.length > 0 ? response.result.items[0] : undefined;
+            },
+                function (err) { console.error("Execute error", err); });;
+        }
+
+        gapi.load("client:auth2", function () {
+            gapi.auth2.init({ client_id: "9280034697-q4hs7iu207ooua38csge6e0egp37h1e0.apps.googleusercontent.com" });
+            authenticate().then(loadClient).then(onGApiReady);
+        });
+
+    </script>
+
+    <script>
+        let loadingOverlay = document.getElementById('loading-overlay');
+
+        function toggleLoadingOverlay(visible) {
+            loadingOverlay.style.opacity = visible ? 1 : 0;
+            if (visible) {
+                loadingOverlay.style.visibility = 'visible';
+            } else {
+                setTimeout(() => loadingOverlay.style.visibility = 'hidden', 1000);
+            }
+            loadingVisible = visible;
+        }
+
+        function setBackgroundImage(url) {
+            if (!loadingVisible) {
+                return;
+            }
+            const image = document.getElementById('loading-thumbnail');
+            const nextImage = document.getElementById('loading-thumbnail-next');
+            nextImage.src = url;
+            nextImage.onload = () => {
+                image.classList.add('fade-out');
+                nextImage.classList.remove('fade-out');
+                nextImage.id = 'loading-thumbnail';
+                image.id = 'loading-thumbnail-next';
+            }
+        }
+    </script>
+
+    <script>
+        const params = new URLSearchParams(location.search);
+
+        function getParam(name, defaultValue) {
+            if (!params.has(name)) {
+                return defaultValue;
+            }
+
+            const param = params.get(name);
+            switch (typeof defaultValue) {
+                case 'boolean':
+                    return param === 'true';
+                default:
+                    return param;
+            }
+        }
+
+        var socket;
+
+        function sendLog(message) {
+            console.log(message);
+            if (getParam('log', false)) {
+                fetch('https://regynate.com/bot/api/log', {
+                    body: JSON.stringify({
+                        message
+                    }),
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    method: 'POST'
+                });
+            }
+        }
+
+        let listeners = {};
+
+        const timer = ms => new Promise(res => setTimeout(res, ms));
+
+        function sendVideo(videoId) {
+            socket?.send(JSON.stringify({ type: 'marathon_video', videoId }));
+        }
+
+        async function sendCommand(type, data, timeout = 10_000) {
+            if (!socket) {
+                return;
+            }
+
+            const startTick = Date.now();
+
+            while (socket.readyState !== 1 && Date.now() - startTick < timeout) {
+                await timer(100);
+            }
+
+            if (socket.readyState !== 1) {
+                return;
+            }
+
+            let res;
+            let received = false;
+            const nonce = Math.floor(Math.random() * 1_000_000).toString();
+            socket?.send(JSON.stringify({ type: 'command', command: { type, data }, nonce }));
+            listeners[nonce] = { callback: (data) => { res = data; received = true; } };
+
+
+            while (!received && Date.now() - startTick < timeout) {
+                await timer(100);
+            }
+
+            return res;
+        }
+
+        var tag = document.createElement('script');
+
+        tag.src = "https://www.youtube.com/iframe_api";
+        var firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+
+        const Mode = Object.freeze({
+            VIDEO: Symbol("video"),
+            LIST: Symbol("list")
+        });
+
+        var sm_Player;
+
+        let sm_WaitingForLists = false;
+        let sm_Lists;
+        let sm_ListsLoaded = false;
+
+        var sm_VideosList = [];
+
+        let sm_VideosLoaded = false;
+        let sm_PlayerReady = false;
+
+        let sm_VideoId, sm_PlayerVars;
+        let sm_VideoIndex = 0;
+        let sm_Time = 0;
+        let sm_ListName = '';
+        let sm_Errored = false;
+        let sm_RefreshFlag = false;
+
+        if (getParam('showTitle', false)) {
+            document.getElementById('label-container').style.display = 'block';
+        }
+
+        if (getParam('showProgress', false)) {
+            document.getElementById('progress-container').style.display = 'block';
+        }
+
+        const paramOrderName = 'order-' + params.get('list');
+
+        function initSocket(channel) {
+            const token = getParam('botToken', '');
+            socket = new WebSocket('wss://' + location.hostname + '/bot?channel=' + channel + '&token=' + token);
+            socket.onclose = () => { sendLog('socket closed; reconnecting'); window.setTimeout(() => initSocket(channel), 500) }
+            socket.onerror = () => { sendLog('error in socket') }
+            socket.onopen = () => { sendLog('connected to socket') }
+
+            socket.onmessage = event => {
+                const message = JSON.parse(event.data);
+
+                if (message.type === 'marathon') {
+                    const { command } = message;
+                    if (command === 'refresh') {
+                        sendLog('Requested refresh, refreshing. playerState=' + (sm_Player ? sm_Player.getPlayerState() : ' no player'));
+                        sendLog('Requested refresh, refreshing. playerTime=' + (sm_Player ? sm_Player.getCurrentTime() : ' no player'));
+                        sendLog('Requested refresh, refreshing. playerVideoData=' + (sm_Player ? JSON.stringify(sm_Player.getVideoData()) : ' no player'));
+                        sendLog('Requested refresh, refreshing');
+                        location.reload();
+                    }
+                } else if (message.type === 'command_response') {
+                    const { nonce, data } = message;
+                    listeners[nonce]?.callback(data);
+                    listeners[nonce] = undefined;
+                }
+            }
+        }
+
+        async function getPlaylistsFromSocket(channel) {
+            sm_WaitingForLists = true;
+            sm_Lists = (await sendCommand('marathon_list', { channel }))?.lists;
+            sendLog('got lists from socket; lists=' + sm_Lists + ' channel=' + channel);
+            if (sm_Lists && sm_Lists.length > 0) {
+                sm_ListsLoaded = true;
+            } else {
+                sm_WaitingForLists = false;
+            }
+        }
+
+        if (params.has('channel')) {
+            const channel = params.get('channel');
+            initSocket(channel);
+            getPlaylistsFromSocket(channel);
+        }
+
+        function saveOrder() {
+            localStorage.setItem(paramOrderName, sm_VideosList.join(','));
+        }
+
+        async function shuffleVideos() {
+            while (!sm_VideosLoaded) {
+                await timer(100);
+            }
+
+            sendLog('Shuffling videos');
+
+            for (let i = sm_VideosList.length; i > 0; --i) {
+                let j = Math.floor(Math.random() * i);
+                i--;
+
+                [sm_VideosList[i], sm_VideosList[j]] = [sm_VideosList[j], sm_VideosList[i]];
+            }
+
+            sm_VideosList = sm_VideosList.filter(e => e !== '');
+            sendLog('videosList=' + sm_VideosList.join(','));
+
+            saveOrder();
+        }
+
+        if (params.has('list')) {
+            const listi = 'i-' + params.get('list');
+            if (params.has('i')) {
+                sm_VideoIndex = parseInt(params.get('i'));
+                localStorage.setItem(listi, sm_VideoIndex);
+            } else {
+                sm_VideoIndex = localStorage.getItem(listi);
+                sm_Time = localStorage.getItem('time-' + params.get('list')) ?? 0;
+            }
+
+            if (localStorage.getItem('i')) {
+                localStorage.setItem(listi, localStorage.getItem('i'));
+                localStorage.removeItem('i');
+            }
+
+            if (localStorage.getItem(paramOrderName)) {
+                sm_VideosList = localStorage.getItem(paramOrderName).split(',');
+            }
+        }
+
+        sm_VideoIndex = parseInt(sm_VideoIndex ?? 0);
+
+        if (params.has('video')) {
+            sm_VideoId = params.get('video');
+        } else if (params.has('list')) {
+            if (sm_VideoIndex < 0) {
+                sm_PlayerVars =
+                {
+                    listType: 'playlist',
+                    list: params.get('list')
+                };
+            } else {
+                toggleLoadingOverlay(true);
+            }
+        }
+
+        const mode = getParam('mode', 'list') === 'video' ? Mode.VIDEO : Mode.LIST;
+
+        async function loadVideos(useTime = false) {
+            if (sm_VideoId) {
+                sm_Player.loadVideoById(sm_VideoId);
+                return;
+            }
+
+            sendLog('loadVideos: waiting ready');
+            //sendLog('videosList=' + videosList.join(','));
+            sendLog('videoIndex=' + sm_VideoIndex);
+            while (!sm_VideosLoaded && sm_VideoIndex + 101 >= sm_VideosList.length || !sm_PlayerReady) {
+                await timer(100);
+            }
+            sendLog('loadVideos: starting loading');
+
+            while (sm_VideoIndex < sm_VideosList.length && sm_VideosList[sm_VideoIndex] === '') {
+                ++sm_VideoIndex;
+                useTime = false;
+            }
+
+            if (sm_VideoIndex >= sm_VideosList.length) {
+                sm_VideoIndex = 0;
+                if (getParam('shuffle', false)) {
+                    await shuffleVideos();
+                }
+            }
+
+            if (mode === Mode.VIDEO) {
+                sendLog('Video loaded, player not ready yet. Current video: ' + sm_VideosList[sm_VideoIndex]);
+                sm_Player.loadVideoById(sm_VideosList[sm_VideoIndex], useTime ? sm_Time : 0);
+            } else {
+                let selectedVids = [];
+                let floored = Math.max(Math.floor((sm_VideoIndex - 1) / 100) * 100, 0);
+                let listI = 0;
+                for (let j = 0; j <= 101 && floored + j < sm_VideosList.length; ++j) {
+                    if (sm_VideosList[floored + j] !== '') {
+                        selectedVids.push(sm_VideosList[floored + j]);
+                        if (sm_VideoIndex > floored + j) {
+                            listI++;
+                        }
+                    }
+                }
+
+                sm_PlayerReady = false;
+                sendLog('Videos loaded, player not ready yet. Current video: ' + selectedVids[listI] + ' index ' + sm_VideoIndex);
+                sm_Player.loadPlaylist(selectedVids, listI);
+
+                if (useTime) {
+                    setTimeout(() => sm_Player.seekTo(sm_Time), 1000);
+                }
+            }
+
+            sendLog('New video: ' + sm_VideosList[sm_VideoIndex]);
+            sendVideo(sm_VideosList[sm_VideoIndex]);
+        }
+
+        async function getVideosFromPlaylist(playlist) {
+            let result = [];
+            let nextToken;
+            do {
+                const res = await getVideos(playlist, nextToken);
+                if (res?.result) {
+                    nextToken = res.result.nextPageToken;
+                    const newVids = res.result.items.map(e => e.snippet.title === 'Private video' || e.snippet.title === 'Deleted video' ? '' : e.snippet.resourceId.videoId);
+                    result = result.concat(newVids);
+                } else {
+                    nextToken = undefined;
+                }
+            } while (nextToken);
+
+            return result;
+        }
+
+        async function onGApiReady() {
+            if (params.has('list')) {
+                sendLog('gapi ready; waitingForLists=' + sm_WaitingForLists + ' listsLoaded=' + sm_ListsLoaded);
+
+                while (sm_WaitingForLists && !sm_ListsLoaded) {
+                    await timer(100);
+                }
+
+                sendLog('done waiting; waitingForLists=' + sm_WaitingForLists + ' listsLoaded=' + sm_ListsLoaded);
+
+                if (!sm_ListsLoaded) {
+                    sm_Lists = [params.get('list')];
+                }
+
+                sendLog('gapi lists=' + sm_Lists);
+
+                let playlist = [];
+
+                for (const p of sm_Lists) {
+                    playlist = playlist.concat(await getVideosFromPlaylist(p));
+                }
+
+                let updateFlag = false;
+
+
+                let videosList = [];
+
+                if (getParam('shuffle', false)) {
+                    for (const v of playlist) {
+                        if (v !== '' && !sm_VideosList.includes(v)) {
+                            const max = sm_VideosList.length + 1;
+                            const min = sm_VideoIndex + 1;
+                            const i = Math.floor(Math.random() * (max - min) + min);
+
+                            sm_VideosList.splice(i, 0, v);
+                            updateFlag = true;
+                        }
+                    }
+                    for (let i = sm_VideoIndex; i < Math.min(sm_VideosList.length, sm_VideoIndex + 100); i++) {
+                        if (i > playlist.length || playlist[i] !== sm_VideosList[i]) {
+                            sm_RefreshFlag = true;
+                        }
+                    }
+                } else {
+                    for (let i = Math.max(0, sm_VideoIndex - 100); i < Math.min(sm_VideosList.length, sm_VideoIndex + 100); i++) {
+                        if (i > playlist.length || playlist[i] !== sm_VideosList[i]) {
+                            updateFlag = true;
+                            sm_RefreshFlag = true;
+                        }
+                    }
+                    sm_VideosList = playlist;
+                }
+
+                for (let i = 0; i < sm_VideosList.length; ++i) {
+                    if (!playlist.includes(sm_VideosList[i])) {
+                        sm_VideosList[i] = '';
+
+                        updateFlag = true;
+                    }
+                }
+
+                saveOrder();
+                sm_VideosLoaded = true;
+
+                if (updateFlag) {
+                    sendLog('Videos updated');
+                    sendLog('videosList=' + sm_VideosList.join(','));
+                    sendLog('videoIndex=' + sm_VideoIndex);
+                }
+            }
+        }
+
+        function onYouTubeIframeAPIReady() {
+            sm_Player = new YT.Player('player', {
+                height: '1920',
+                width: '1080',
+                sm_PlayerVars,
+                sm_VideoId,
+                events: {
+                    'onReady': onPlayerReady,
+                    'onStateChange': onPlayerStateChange,
+                    'onError': onPlayerError
+                }
+            });
+        }
+
+        var autoPaused = false;
+
+        var loadingCount = 0;
+
+        loadVideos(true);
+
+        (function setupBackgroundImgUpdate() {
+            const i = setInterval(() => {
+                if (sm_VideosList.filter(e => e !== '').length >= 50) {
+                    const foo = () => {
+                        const list = sm_VideosList.filter(e => e !== '');
+                        if (list.length >= 50 && !sm_VideosLoaded) {
+                            setBackgroundImage(`https://i.ytimg.com/vi/${list[Math.floor(list.length - Math.random() * 50)]}/sddefault.jpg`);
+                        } else if (list.length > 0) {
+                            setBackgroundImage(`https://i.ytimg.com/vi/${list[Math.floor(Math.random() * list.length)]}/sddefault.jpg`);
+                        }
+                    }
+                    foo();
+
+                    clearInterval(i);
+                    setInterval(foo, 1000);
+                }
+            }, 100);
+        })();
+
+        var lastTime = 0;
+
+        function onPlayerReady(event) {
+            sm_PlayerReady = true;
+            sendLog('Player ready');
+            setInterval(() => {
+                if (!sm_Player.getVideoData() || !sm_PlayerReady) {
+                    sendLog('Player not ready; playerReady=' + sm_PlayerReady);
+                    document.getElementById('progressBar').style.width = '0%';
+                    document.getElementById('title').textContent = '';
+                    loadingCount++;
+                    toggleLoadingOverlay(true);
+                } else {
+                    const state = sm_Player.getPlayerState();
+
+                    if (state === -1 ||
+                        state === 3 ||
+                        state === 0 && sm_VideoIndex < sm_VideosList.length - 1) {
+                        loadingCount++;
+                    } else if (state === 1 && lastTime === sm_Player.getCurrentTime()) {
+                        if (loadingCount % 10 == 0) {
+                            sendLog('Possible grey screen detected!');
+                        }
+                        loadingCount++;
+                    } else {
+                        loadingCount = 0;
+                    }
+
+                    if (state === 1) {
+                        toggleLoadingOverlay(false);
+                    }
+
+                    if (state === -1) {
+                        toggleLoadingOverlay(sm_Errored);
+                    } else {
+                        sm_Errored = false;
+                    }
+                }
+
+                if (loadingCount > 10 && loadingCount % 10 == 0) {
+                    sendLog('Possible stall detected, loadingCount=' + loadingCount + '; playerState=' + sm_Player.getPlayerState());
+                }
+
+                if (loadingCount > 100) {
+                    loadingCount = 0;
+                    location.reload();
+                    sendLog('LoadingCount > 200, refreshing page');
+                }
+
+                if (!sm_Player.getVideoData() || !sm_PlayerReady) {
+                    return;
+                }
+
+                if (sm_RefreshFlag === true ||
+                    sm_Player.getVideoData()?.video_id && sm_VideosList.length > 0 && sm_VideosList[sm_VideoIndex] !== sm_Player.getVideoData()?.video_id && sm_Player.getPlayerState() === 1) {
+                    sendLog('video_id does not match expected, reloading');
+                    sm_Player.pauseVideo();
+                    sm_RefreshFlag = false;
+                    loadVideos();
+                    return;
+                }
+
+                document.getElementById('progressBar').style.width = (sm_Player.getCurrentTime() / sm_Player.getDuration() * 100) + '%';
+                const title = sm_Player.getVideoData()?.title;
+                document.getElementById('title').textContent = title;
+                lastTime = sm_Player.getCurrentTime();
+
+                /*if (title?.toLowerCase()?.includes('chaos')) {
+                    document.getElementById('rerun-label').classList.replace('rerun-label-left', 'rerun-label-right');
+                } else {
+                    document.getElementById('rerun-label').classList.replace('rerun-label-right', 'rerun-label-left');
+                }*/
+
+                localStorage.setItem('time-' + params.get('list'), sm_Player.getCurrentTime());
+
+                if (document.visibilityState === "hidden" && sm_Player.getPlayerState() !== 2) {
+                    sm_Player.pauseVideo();
+                    autoPaused = true;
+                } else if (document.visibilityState === "visible" && autoPaused) {
+                    sm_Player.playVideo();
+                    autoPaused = false;
+                }
+
+                /*for (const e of document.getElementsByClassName('ytp-playlist-menu-title-name')) {
+                    const floored = Math.floor((i - 1) / 100);
+                    e.textContent = 'Videos ' + floored + ' to ' + (floored + 1) + ' - ';
+                }*/
+            }, 100);
+
+        }
+
+        function onPlayerError(event) {
+            sendLog('Player error: ' + event.data);
+            sm_PlayerReady = false;
+            toggleLoadingOverlay(true);
+            sm_Errored = true;
+            if (mode === Mode.LIST) {
+                if (!sm_Player.getPlaylist()) {
+                    sendLog('Player error: no playlist');
+                    return;
+                }
+                if (sm_Player.getPlaylistIndex() === sm_Player.getPlaylist().length - 1) {
+                    sendLog('Player error: playlist ended, loading videos');
+                    ++sm_VideoIndex;
+                    loadVideos();
+                    return;
+                }
+            }
+
+            sendLog('Player error: playing next video');
+            setTimeout(() => { ++sm_VideoIndex; loadVideos() }, 2000);
+        }
+
+        function onPlayerStateChange(event) {
+            sendLog('PlayerStateChange, code: ' + event.data);
+            sm_PlayerReady = true;
+            if (mode === Mode.LIST) {
+                if (sm_VideoId && event.data === 0 && getParam('loop', true)) {
+                    loadVideos();
+                }
+
+                if (!sm_Player.getPlaylist()) {
+                    sendLog('PlayerStateChange: no playlist');
+                    return;
+                }
+                if (event.data === 1 || event.data === -1) {
+                    const prevI = sm_VideoIndex;
+                    const pos = sm_VideosList.indexOf(sm_Player.getPlaylist()[sm_Player.getPlaylistIndex()]);
+                    if (pos != -1) {
+                        sm_VideoIndex = pos;
+                        localStorage.setItem('i-' + params.get('list'), sm_VideoIndex);
+                    } else {
+                        //i++;
+                    }
+
+                    if (prevI === sm_VideoIndex) {
+                        sendLog('Same video as before, returning');
+                        return;
+                    }
+
+                    sendLog('New video: ' + sm_VideosList[sm_VideoIndex] + ' index ' + sm_VideoIndex);
+                    sendVideo(sm_VideosList[sm_VideoIndex]);
+
+                    if (sm_Player.getPlaylistIndex() === sm_Player.getPlaylist().length - 1 ||
+                        sm_Player.getPlaylistIndex() === 0 && sm_VideoIndex > 0) {
+                        sendLog('Reloading videos');
+                        loadVideos();
+                    }
+                } else if (event.data === 0) {
+                    if (getParam('loop', true)) {
+                        sendLog('Playlist ended, loading videos');
+                        ++sm_VideoIndex;
+                        loadVideos();
+                    }
+                }
+            } else {
+                if (event.data === 1 || event.data === -1) {
+                    const prevI = sm_VideoIndex;
+                    localStorage.setItem('i-' + params.get('list'), sm_VideoIndex);
+
+                    if (prevI === sm_VideoIndex) {
+                        sendLog('Same video as before, returning');
+                        return;
+                    }
+
+                    sendLog('New video: ' + sm_VideosList[sm_VideoIndex]);
+                    sendVideo(sm_VideosList[sm_VideoIndex]);
+                } else if (event.data === 0) {
+                    sendLog('Video ended, loading new one');
+                    ++sm_VideoIndex;
+                    if (sm_VideoIndex < sm_VideosList && sm_VideosLoaded || getParam('loop', true)) {
+                        loadVideos();
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+
+</html>
